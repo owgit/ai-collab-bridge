@@ -49,7 +49,7 @@ PACKET="${2:-}"
 if [ -z "$TARGET" ] || [ -z "$PACKET" ]; then
     cat <<EOF >&2
 Usage: $0 <target> <packet-path>
-  target:       claude | codex | gemini | auto | <custom>
+  target:       claude | codex | gemini | hermes | auto | <custom>
   packet-path:  path to a markdown packet (see stage-packet.sh)
 EOF
     exit 1
