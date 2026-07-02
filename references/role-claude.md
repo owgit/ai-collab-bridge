@@ -47,17 +47,19 @@ You finished a task and want Codex (or another AI) to review it.
 
 1. **Stage your work into a packet.** Run:
    ```bash
+   PACKET=$(mktemp -t packet)
    SUMMARY="One or two sentences describing the change" \
    QUESTIONS="Anything you want the reviewer to focus on (or leave empty)" \
-   <skill-root>/scripts/stage-packet.sh <base-ref> > /tmp/packet.md
+   <skill-root>/scripts/stage-packet.sh <base-ref> > "$PACKET"
    ```
 2. **Request the review:**
    ```bash
-   <skill-root>/scripts/request-review.sh codex /tmp/packet.md
+   <skill-root>/scripts/request-review.sh auto "$PACKET"
    ```
+   (`auto` picks a healthy CLI that isn't you; name `codex`/`gemini` to choose explicitly.)
 3. **Read the response carefully.** Even when the reviewer is wrong, understand *why* they thought what they thought — the misunderstanding often points at a real ambiguity in the code or in the packet's framing.
 4. **Address material findings.** Push back, respectfully, on findings you disagree with — explain your reasoning rather than dismissing them.
-5. **Re-request review** after material changes. Each round is independent.
+5. **Re-request review** after material changes. Pass the previous response via `PREV_RESPONSE=<file>` when staging, so the reviewer sees what round 1 said.
 
 ### What to avoid
 
