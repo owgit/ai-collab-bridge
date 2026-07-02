@@ -78,8 +78,10 @@ fi
 # ponytail: grep heuristic for common token shapes, not a secret scanner —
 # swap in gitleaks/trufflehog if real coverage is ever needed.
 if [ "${AI_COLLAB_ALLOW_SECRETS:-}" != "1" ]; then
-    SECRET_RE='AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|(^|[^A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{35}|xox[abprs]-[0-9A-Za-z-]{10,}|[A-Z_]*(SECRET|TOKEN|PASSWORD|API_KEY)[A-Z_]*=[^[:space:]]{6,}|^\+\+\+ b/(.*/)?\.env'
-    MATCHES=$(printf '%s\n' "$DIFF" | grep -nE "$SECRET_RE" | head -20 || true)
+    # Named CRED_SCAN_RE (not *SECRET*=...) so the definition itself cannot
+    # match its own env-assignment pattern when this script appears in a diff.
+    CRED_SCAN_RE='AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|(^|[^A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{35}|xox[abprs]-[0-9A-Za-z-]{10,}|[A-Z_]*(SECRET|TOKEN|PASSWORD|API_KEY)[A-Z_]*=[^[:space:]]{6,}|^\+\+\+ b/(.*/)?\.env'
+    MATCHES=$(printf '%s\n' "$DIFF" | grep -nE "$CRED_SCAN_RE" | head -20 || true)
     if [ -n "$MATCHES" ]; then
         cat <<EOF >&2
 Error: the diff appears to contain secrets. This packet would be sent
