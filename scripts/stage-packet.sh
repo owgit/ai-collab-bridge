@@ -117,7 +117,10 @@ fi
 # fence one backtick longer than the longest run found in the content.
 fence_for() {
     local longest n
-    longest=$(printf '%s\n' "$1" | grep -oE '`+' | awk '{ if (length > m) m = length } END { print m + 0 }')
+    # `|| true` on the grep: it exits 1 when the content has no backticks at
+    # all (the common case), which would abort the script under
+    # `inherit_errexit`-style shells even though awk prints a valid 0.
+    longest=$(printf '%s\n' "$1" | { grep -oE '`+' || true; } | awk '{ if (length > m) m = length } END { print m + 0 }')
     n=$(( longest >= 3 ? longest + 1 : 3 ))
     printf '%*s' "$n" '' | tr ' ' '`'
 }
