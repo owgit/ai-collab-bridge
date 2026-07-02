@@ -169,14 +169,16 @@ Reproduce with the eval pack under `evals/`.
 
 ## Supported CLIs
 
-| AI       | Default invocation                                                                   | Env override            |
-| -------- | ------------------------------------------------------------------------------------ | ----------------------- |
-| Claude   | `claude -p --tools "" --strict-mcp-config`                                           | `AI_COLLAB_CLAUDE_CMD`  |
-| Codex    | `codex exec review --ignore-user-config --ephemeral --skip-git-repo-check -o <tmp> -` | `AI_COLLAB_CODEX_CMD`   |
-| Gemini   | `gemini --approval-mode plan -p "<pointer to stdin>"`                                 | `AI_COLLAB_GEMINI_CMD`  |
-| Hermes   | `hermes chat -Q --source ai-collab-bridge -q "<prompt>"`                              | `AI_COLLAB_HERMES_CMD`  |
+| AI       | Default invocation                                                            | Env override            |
+| -------- | ------------------------------------------------------------------------------ | ----------------------- |
+| Claude   | `claude -p --tools "" --strict-mcp-config`                                    | `AI_COLLAB_CLAUDE_CMD`  |
+| Codex    | `codex exec --ignore-user-config --ephemeral --skip-git-repo-check -o <tmp>`  | `AI_COLLAB_CODEX_CMD`   |
+| Gemini   | `gemini --approval-mode plan -p "<pointer to stdin>"`                         | `AI_COLLAB_GEMINI_CMD`  |
+| Hermes   | `hermes chat -Q --source ai-collab-bridge -q "<prompt>"`                      | `AI_COLLAB_HERMES_CMD`  |
 
-The prompt is delivered on the CLI's **stdin** (large diffs don't hit ARG_MAX and don't show in process listings) — overrides must read from stdin. The defaults deliberately run the reviewer with **no tool access** (`--tools ""`, `plan` mode, `--ignore-user-config`): a review needs zero tools, and a malicious diff should not be able to make the reviewer execute anything. Keep those flags if you override. Dispatches are killed after `AI_COLLAB_TIMEOUT` seconds (default 600).
+The prompt is delivered on the CLI's **stdin** (large diffs don't hit ARG_MAX and don't show in process listings) — overrides must read from stdin. Exception: the Hermes CLI only takes the prompt as an argv argument, so on the Hermes host the packet is visible in process listings — keep Hermes reviews to non-sensitive diffs. The defaults deliberately run the reviewer with **no tool access** (`--tools ""`, `plan` mode, `--ignore-user-config`): a review needs zero tools, and a malicious diff should not be able to make the reviewer execute anything. Keep those flags if you override.
+
+While the reviewer runs, a **watchdog** prints a heartbeat to stderr every 30 s — elapsed time, bytes received from the CLI, and how long since the last new output — so a slow-but-alive review is distinguishable from a wedged one (`AI_COLLAB_HEARTBEAT` tunes the interval, `0` silences it). Dispatches are killed after `AI_COLLAB_TIMEOUT` seconds (default 600).
 
 Hermes can also run on another machine reachable over SSH:
 

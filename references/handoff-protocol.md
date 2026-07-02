@@ -124,9 +124,10 @@ Still using non-parameterized query for the audit log; question below.
 |----------|---------|
 | `AI_COLLAB_ROLE` | Force a role for `detect-role.sh` (`claude` / `codex` / etc.) |
 | `AI_COLLAB_CLAUDE_CMD` | Override the Claude invocation (default: `claude -p --tools "" --strict-mcp-config`) |
-| `AI_COLLAB_CODEX_CMD` | Override the Codex invocation (default: `codex exec review --ignore-user-config --ephemeral --skip-git-repo-check -o <tmp> -`) |
+| `AI_COLLAB_CODEX_CMD` | Override the Codex invocation (default: `codex exec --ignore-user-config --ephemeral --skip-git-repo-check -o <tmp>`) |
 | `AI_COLLAB_GEMINI_CMD` | Override the Gemini invocation (default: `gemini --approval-mode plan -p "<pointer to stdin>"`) |
 | `AI_COLLAB_TIMEOUT` | Seconds before a dispatch is killed (default `600`, `0` disables) |
+| `AI_COLLAB_HEARTBEAT` | Seconds between watchdog heartbeats on stderr while the reviewer runs (default `30`, `0` silences) |
 | `AI_COLLAB_DIFF_CONTEXT` | Diff context lines in the packet (default `10`) |
 | `AI_COLLAB_ALLOW_SELF=1` | Silence the self-review (same-model) warning |
 | `AI_COLLAB_ALLOW_EMPTY=1` | Dispatch a packet that contains no diff |
@@ -135,7 +136,7 @@ Still using non-parameterized query for the audit log; question below.
 | `AI_COLLAB_SKIP_PROBE=1` | Skip the pre-flight `--version` probe |
 | `PREV_RESPONSE` | Path to the previous round's response, embedded on re-review |
 
-Override commands are whitespace-split (paths with spaces are unsupported) and receive the prompt on **stdin** — make sure an override reads from stdin rather than expecting an argv prompt.
+Override commands are whitespace-split (paths with spaces are unsupported) and receive the prompt on **stdin** — make sure an override reads from stdin rather than expecting an argv prompt. Exception: the Hermes target passes the prompt as an argv argument (`-q`), because the Hermes CLI has no stdin mode — on the Hermes host the packet is visible in process listings, so keep Hermes reviews to non-sensitive diffs.
 
 ## Honesty contract
 

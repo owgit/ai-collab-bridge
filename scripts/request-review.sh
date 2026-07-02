@@ -13,11 +13,14 @@
 # The prompt is delivered on the target CLI's STDIN, not as an argv string,
 # so large diffs neither hit ARG_MAX nor show up in process listings.
 # Overridden commands must therefore accept a piped prompt on stdin.
+# Exception: the hermes CLI only takes the prompt as an argv argument, so on
+# the hermes host the packet is visible in process listings — keep hermes
+# reviews to non-sensitive diffs.
 #
 # Override CLI commands with env vars:
 #   AI_COLLAB_CLAUDE_CMD   (default: claude -p --tools "" --strict-mcp-config)
-#   AI_COLLAB_CODEX_CMD    (default: codex exec review --ignore-user-config
-#                           --ephemeral --skip-git-repo-check -o <tmp> -)
+#   AI_COLLAB_CODEX_CMD    (default: codex exec --ignore-user-config
+#                           --ephemeral --skip-git-repo-check -o <tmp>)
 #   AI_COLLAB_GEMINI_CMD   (default: gemini --approval-mode plan -p "<instruction>")
 #   AI_COLLAB_HERMES_CMD   (default: hermes chat -Q --source ai-collab-bridge -q)
 #   AI_COLLAB_HERMES_SSH_HOST  optional SSH host running Hermes remotely (e.g. "pi")
@@ -27,6 +30,8 @@
 #
 # Other env knobs:
 #   AI_COLLAB_TIMEOUT       seconds before a dispatch is killed (default 600, 0 = no limit)
+#   AI_COLLAB_HEARTBEAT     seconds between watchdog heartbeats on stderr while
+#                           the reviewer runs (default 30, 0 = silent)
 #   AI_COLLAB_ALLOW_SELF=1  silence the self-review warning
 #   AI_COLLAB_ALLOW_EMPTY=1 dispatch a packet that contains no diff
 #   AI_COLLAB_LOG_DIR       if set, save timestamped packet+response copies there
@@ -148,6 +153,11 @@ is_wrapper() {
 # healthy <target> — true if the target's binary exists and answers
 # --version within 15s. Wrapped commands are assumed intentional.
 healthy() {
+    # Hermes over SSH has no local binary to probe — a configured host
+    # counts as healthy, same as doctor.sh treats it.
+    if [ "$1" = "hermes" ] && [ -n "${AI_COLLAB_HERMES_SSH_HOST:-}" ]; then
+        return 0
+    fi
     local cmd bin
     cmd=$(resolve_cmd "$1")
     bin="${cmd%% *}"
@@ -241,7 +251,7 @@ EOF
 ROLE=$("$SKILL_DIR/scripts/detect-role.sh" 2>/dev/null || echo unknown)
 
 if [ "$TARGET" = "auto" ]; then
-    for cand in claude codex gemini; do
+    for cand in claude codex gemini hermes; do
         [ "$cand" = "$ROLE" ] && continue
         healthy "$cand" || continue
         TARGET="$cand"
@@ -268,10 +278,57 @@ review. Set AI_COLLAB_ALLOW_SELF=1 to silence this warning.
 EOF
 fi
 
+# All dispatch temp files are created up front: the watchdog subshell
+# snapshots these paths when it forks, so anything created later would be
+# invisible to its byte counting.
 RESP=$(mktemp -t ai-collab-response.XXXXXX)
 DISPATCH_LOG=$(mktemp -t ai-collab-dispatch.XXXXXX)
-CODEX_TMP=""
-trap 'rm -f "$RESP" "$DISPATCH_LOG" "$CODEX_TMP"' EXIT
+CODEX_TMP=$(mktemp -t ai-collab-codex.XXXXXX)
+
+# --- watchdog ---------------------------------------------------------------
+# While the reviewer CLI runs, print a heartbeat to stderr so a human (or the
+# calling AI) can tell a slow-but-alive review from a wedged one: elapsed
+# time, bytes received from the CLI so far, and how long since the last new
+# byte. Some CLIs (claude -p) stream nothing until they finish — a long quiet
+# time there is normal; a stream that stops mid-flow (codex session log) is
+# the stuck-between-messages case this makes visible.
+# ponytail: visibility only — it never kills anything; the hard stop stays
+# AI_COLLAB_TIMEOUT. Add an idle-kill knob here if stalls prove common.
+WATCHDOG_PID=""
+start_watchdog() {
+    local hb="${AI_COLLAB_HEARTBEAT:-30}"
+    [ "$hb" = "0" ] && return 0
+    (
+        start=$SECONDS
+        last_size=0
+        last_change=$SECONDS
+        while :; do
+            sleep "$hb"
+            kill -0 "$$" 2>/dev/null || exit 0
+            size=0
+            for f in "$RESP" "$DISPATCH_LOG" "$CODEX_TMP"; do
+                if [ -n "$f" ] && [ -f "$f" ]; then
+                    size=$(( size + $(wc -c < "$f" 2>/dev/null || echo 0) ))
+                fi
+            done
+            if [ "$size" -gt "$last_size" ]; then
+                last_size=$size
+                last_change=$SECONDS
+            fi
+            printf 'watchdog: %s review running %ss — %s bytes from the CLI, last new output %ss ago (hard timeout %ss)\n' \
+                "$TARGET" "$(( SECONDS - start ))" "$size" "$(( SECONDS - last_change ))" "$AI_COLLAB_TIMEOUT" >&2
+        done
+    ) &
+    WATCHDOG_PID=$!
+}
+stop_watchdog() {
+    if [ -n "$WATCHDOG_PID" ]; then
+        kill "$WATCHDOG_PID" 2>/dev/null || true
+        WATCHDOG_PID=""
+    fi
+}
+
+trap 'stop_watchdog; rm -f "$RESP" "$DISPATCH_LOG" "$CODEX_TMP"' EXIT
 
 # dispatch_failed <rc> — report a failed/hung dispatch with the CLI's own
 # output, which otherwise vanishes (auth errors, rate limits, crashes).
@@ -293,6 +350,8 @@ dispatch_failed() {
     fi
     exit "$rc_out"
 }
+
+start_watchdog
 
 case "$TARGET" in
     claude)
@@ -317,15 +376,17 @@ case "$TARGET" in
             # shellcheck disable=SC2086
             printf '%s\n' "$PROMPT" | run_bounded "$AI_COLLAB_TIMEOUT" $AI_COLLAB_CODEX_CMD > "$RESP" 2> "$DISPATCH_LOG" || dispatch_failed $?
         else
-            # Default uses `exec review` with --ignore-user-config so it does
-            # not bootstrap MCP servers (which auth-fail in non-interactive
-            # contexts and previously hung dispatches for 10+ minutes).
-            # --ephemeral skips session persistence we do not need. The `-`
-            # positional reads the prompt from stdin; -o captures the clean
-            # final message while stdout (the session log) goes to the
-            # dispatch log so failures can be diagnosed instead of vanishing.
-            CODEX_TMP=$(mktemp -t ai-collab-codex.XXXXXX)
-            printf '%s\n' "$PROMPT" | run_bounded "$AI_COLLAB_TIMEOUT" codex exec review --ignore-user-config --ephemeral --skip-git-repo-check -o "$CODEX_TMP" - > "$DISPATCH_LOG" 2>&1 || dispatch_failed $?
+            # Default uses plain `codex exec`, not `exec review`: the review
+            # subcommand answers in codex's own layout, ignoring the embedded
+            # RESPONSE FORMAT, which breaks the verdict→exit-code contract
+            # (every codex review came back exit 6). --ignore-user-config
+            # skips MCP bootstrap (which auth-fails in non-interactive
+            # contexts and previously hung dispatches for 10+ minutes);
+            # --ephemeral skips session persistence we do not need. stdin
+            # carries the prompt; -o captures the clean final message while
+            # stdout (the session log) goes to the dispatch log so failures
+            # can be diagnosed instead of vanishing.
+            printf '%s\n' "$PROMPT" | run_bounded "$AI_COLLAB_TIMEOUT" codex exec --ignore-user-config --ephemeral --skip-git-repo-check -o "$CODEX_TMP" > "$DISPATCH_LOG" 2>&1 || dispatch_failed $?
             cp "$CODEX_TMP" "$RESP"
         fi
         ;;
@@ -349,9 +410,11 @@ case "$TARGET" in
                 echo "Error: 'ssh' CLI not found in PATH (needed for AI_COLLAB_HERMES_SSH_HOST)." >&2
                 exit 2
             fi
-            # The prompt goes over stdin to a remote python shim that calls
-            # hermes with it as the final arg — same isolation as local mode,
-            # but nothing sensitive lands in the remote process's argv.
+            # The prompt goes over stdin to a remote python shim, which keeps
+            # it out of the local argv and out of ssh's argv. The shim then
+            # hands it to hermes as a -q argument, so on the REMOTE host it
+            # is still visible in process listings — hermes has no stdin
+            # mode; this is the disclosed hermes limitation, not extra safety.
             printf '%s' "$PROMPT" | run_bounded "$AI_COLLAB_TIMEOUT" ssh "$AI_COLLAB_HERMES_SSH_HOST" 'python3 -c '"'"'
 import subprocess, sys
 prompt = sys.stdin.read()
@@ -372,6 +435,8 @@ raise SystemExit(subprocess.call(["hermes","chat","-Q","--source","ai-collab-bri
         exit 5
         ;;
 esac
+
+stop_watchdog
 
 cat "$RESP"
 
