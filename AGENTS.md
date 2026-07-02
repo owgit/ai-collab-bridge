@@ -33,6 +33,7 @@ Your role-specific playbook lives at:
 
 - `references/role-codex.md` — if you are Codex
 - `references/role-claude.md` — if you are Claude
+- `references/role-gemini.md` — if you are Gemini
 - `references/role-generic.md` — if you are another AI
 
 Read the matching one before producing your review.
@@ -42,13 +43,17 @@ Read the matching one before producing your review.
 You finished work and want a second pair of eyes. Stage a packet from the diff, then dispatch it:
 
 ```bash
+PACKET=$(mktemp -t packet)
+
 SUMMARY="One or two sentences describing the change" \
 QUESTIONS="What you want the reviewer to focus on (optional)" \
-~/.claude/skills/ai-collab-bridge/scripts/stage-packet.sh <base-ref> > /tmp/packet.md
+~/.claude/skills/ai-collab-bridge/scripts/stage-packet.sh <base-ref> > "$PACKET"
 
-~/.claude/skills/ai-collab-bridge/scripts/request-review.sh codex /tmp/packet.md
-# or  ... request-review.sh claude /tmp/packet.md
+~/.claude/skills/ai-collab-bridge/scripts/request-review.sh auto "$PACKET"
+# `auto` picks a healthy CLI that isn't you; name `claude`/`codex`/`gemini` to choose explicitly
 ```
+
+The exit code encodes the verdict: `0` APPROVE, `10` CONCERNS, `20` BLOCK, `6` malformed response. On re-review rounds, pass the previous response file via `PREV_RESPONSE=<file>` when staging.
 
 Read the response. If verdict is `BLOCK`, fix and re-request. If `CONCERNS`, triage. If `APPROVE`, ship. Each round is independent — context lives in the packet, not in the reviewer's memory.
 

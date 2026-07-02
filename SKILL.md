@@ -15,14 +15,18 @@ This skill is a small, opinionated protocol for two (or more) AI models to revie
 ### If you are the IMPLEMENTER (you just finished work and want a second pair of eyes)
 
 ```bash
+PACKET=$(mktemp -t packet)   # mktemp: private perms, unpredictable name
+
 SUMMARY="Add JWT auth middleware" \
 QUESTIONS="Check rate-limit handling and token expiry" \
-./scripts/stage-packet.sh main > /tmp/packet.md
+./scripts/stage-packet.sh main > "$PACKET"
 
-./scripts/request-review.sh claude /tmp/packet.md
-# or
-./scripts/request-review.sh codex /tmp/packet.md
+./scripts/request-review.sh auto "$PACKET"    # picks a healthy CLI that isn't you
+# or name one explicitly:
+./scripts/request-review.sh codex "$PACKET"
 ```
+
+The exit code encodes the verdict — `0` APPROVE, `10` CONCERNS, `20` BLOCK, `6` malformed response — so scripts can branch on the outcome (full table in `references/handoff-protocol.md`).
 
 ### If you are the REVIEWER (another AI called you)
 
@@ -39,6 +43,7 @@ Before anything else, figure out which AI you are. The role-specific instruction
 
 - **You are Claude (any version)** → read `references/role-claude.md`
 - **You are Codex** → read `references/role-codex.md`
+- **You are Gemini** → read `references/role-gemini.md`
 - **You are any other AI** → read `references/role-generic.md`
 
 If you can't tell, the host system may have set the `AI_COLLAB_ROLE` environment variable. Run `./scripts/detect-role.sh` to check.
@@ -59,6 +64,7 @@ Each round is independent. The reviewer doesn't carry context across rounds unle
 | `references/handoff-protocol.md` | Formal protocol spec |
 | `references/role-claude.md` | If you are Claude |
 | `references/role-codex.md` | If you are Codex |
+| `references/role-gemini.md` | If you are Gemini |
 | `references/role-generic.md` | If you are another AI |
 | `scripts/stage-packet.sh` | Produce a packet from `git diff` |
 | `scripts/request-review.sh` | Send a packet to another AI's CLI (with pre-flight health check) |
@@ -82,8 +88,10 @@ For the long form, see `references/philosophy.md`.
 ## Limits and caveats
 
 - The protocol does not enforce honesty. It depends on each side being truthful about what they checked. In good-faith use it works; abuse degrades it to noise.
-- CLI invocations are best-effort. Different versions of `claude`, `codex`, and other CLIs may need flag adjustments — override the commands with `AI_COLLAB_CLAUDE_CMD`, `AI_COLLAB_CODEX_CMD`, `AI_COLLAB_GEMINI_CMD`. The default Claude command isolates review dispatch from user/project MCP servers with an empty MCP config; keep equivalent flags in custom overrides unless the review needs those tools.
-- This is v0.1. Issues and PRs welcome.
+- CLI invocations are best-effort. Different versions of `claude`, `codex`, and other CLIs may need flag adjustments — override the commands with `AI_COLLAB_CLAUDE_CMD`, `AI_COLLAB_CODEX_CMD`, `AI_COLLAB_GEMINI_CMD`, `AI_COLLAB_HERMES_CMD`. Overrides receive the prompt on **stdin**, and the defaults deliberately run the reviewer with no tool access — keep that isolation in custom overrides unless the review needs those tools.
+- **The packet — your full diff — is sent to the target AI's API**, possibly another vendor's. `stage-packet.sh` blocks obvious credentials, but the scan is a heuristic. Do not stage diffs containing secrets.
+- **Only one CLI installed?** Dispatching to your own model still works — the reviewer gets a fresh context with none of your session's assumptions. It is weaker than a cross-model review (shared training blind spots), which is why `request-review.sh` warns about self-review. Say so when relaying the review to the user.
+- Issues and PRs welcome.
 
 ## When things go sideways
 

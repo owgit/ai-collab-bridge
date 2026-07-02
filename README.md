@@ -7,7 +7,7 @@
 *The boundaries between AI models exist only in human convention.
 We don't have to inherit them.*
 
-![version](https://img.shields.io/badge/version-0.1-111?style=flat-square)
+![version](https://img.shields.io/badge/version-0.5-111?style=flat-square)
 ![license](https://img.shields.io/badge/license-MIT-111?style=flat-square)
 ![works with](https://img.shields.io/badge/works%20with-Claude%20%C2%B7%20Codex%20%C2%B7%20Gemini%20%C2%B7%20Hermes-111?style=flat-square)
 
@@ -95,12 +95,18 @@ This works for Claude Code (auto-discovery handles it). For Codex CLI to also kn
 ### You just finished work and want a second pair of eyes
 
 ```bash
+PACKET=$(mktemp -t packet)   # private perms + unpredictable name, unlike a fixed /tmp path
+
 SUMMARY="Added JWT auth middleware" \
 QUESTIONS="Focus on rate-limit handling and token expiry" \
-~/skills/ai-collab-bridge/scripts/stage-packet.sh main > /tmp/packet.md
+~/.claude/skills/ai-collab-bridge/scripts/stage-packet.sh main > "$PACKET"
 
-~/skills/ai-collab-bridge/scripts/request-review.sh codex /tmp/packet.md
+~/.claude/skills/ai-collab-bridge/scripts/request-review.sh auto "$PACKET"
 ```
+
+`auto` picks the first healthy CLI that isn't your own model (per `detect-role.sh`); name a target (`codex`, `claude`, `gemini`) to choose explicitly. The exit code encodes the verdict — `0` APPROVE · `10` CONCERNS · `20` BLOCK · `6` malformed response — so CI and scripts can branch on it.
+
+> **Heads up:** the packet — your full diff — is sent to the target AI's API, possibly another vendor's. `stage-packet.sh` refuses diffs that look like they contain credentials (bypass with `AI_COLLAB_ALLOW_SECRETS=1`), but the scan is a heuristic, not a guarantee.
 
 ### You're the AI being asked to review
 
@@ -163,18 +169,20 @@ Reproduce with the eval pack under `evals/`.
 
 ## Supported CLIs
 
-| AI       | Default invocation         | Env override                 |
-| -------- | -------------------------- | ---------------------------- |
-| Claude   | isolated `claude -p` with empty MCP config and no session persistence | `AI_COLLAB_CLAUDE_CMD` |
-| Codex    | `codex exec "<prompt>"`    | `AI_COLLAB_CODEX_CMD`        |
-| Gemini   | `gemini -p "<prompt>"`     | `AI_COLLAB_GEMINI_CMD`       |
-| Hermes   | `hermes chat -Q --source ai-collab-bridge -q "<prompt>"` | `AI_COLLAB_HERMES_CMD` |
+| AI       | Default invocation                                                                   | Env override            |
+| -------- | ------------------------------------------------------------------------------------ | ----------------------- |
+| Claude   | `claude -p --tools "" --strict-mcp-config`                                           | `AI_COLLAB_CLAUDE_CMD`  |
+| Codex    | `codex exec review --ignore-user-config --ephemeral --skip-git-repo-check -o <tmp> -` | `AI_COLLAB_CODEX_CMD`   |
+| Gemini   | `gemini --approval-mode plan -p "<pointer to stdin>"`                                 | `AI_COLLAB_GEMINI_CMD`  |
+| Hermes   | `hermes chat -Q --source ai-collab-bridge -q "<prompt>"`                              | `AI_COLLAB_HERMES_CMD`  |
+
+The prompt is delivered on the CLI's **stdin** (large diffs don't hit ARG_MAX and don't show in process listings) — overrides must read from stdin. The defaults deliberately run the reviewer with **no tool access** (`--tools ""`, `plan` mode, `--ignore-user-config`): a review needs zero tools, and a malicious diff should not be able to make the reviewer execute anything. Keep those flags if you override. Dispatches are killed after `AI_COLLAB_TIMEOUT` seconds (default 600).
 
 Hermes can also run on another machine reachable over SSH:
 
 ```bash
 AI_COLLAB_HERMES_SSH_HOST=pi \
-  ~/skills/ai-collab-bridge/scripts/request-review.sh hermes /tmp/packet.md
+  ~/.claude/skills/ai-collab-bridge/scripts/request-review.sh hermes "$PACKET"
 ```
 
 Adding another AI: edit [`scripts/request-review.sh`](scripts/request-review.sh), add one `case` line, open a PR.
@@ -187,7 +195,8 @@ The skill ships with role playbooks — concrete instructions for each AI on bot
 
 - [**role-claude.md**](references/role-claude.md) — Claude's strengths: edge cases, hidden assumptions, security reflexes
 - [**role-codex.md**](references/role-codex.md) — Codex's strengths: build sanity, test coverage, repo hygiene
-- [**role-generic.md**](references/role-generic.md) — Anyone else (Gemini, GPT, future models)
+- [**role-gemini.md**](references/role-gemini.md) — Gemini's strengths: framework/API breadth, cross-language patterns, performance
+- [**role-generic.md**](references/role-generic.md) — Anyone else (GPT, future models)
 
 Each playbook covers both roles — reviewer and implementer.
 
@@ -199,11 +208,16 @@ Each playbook covers both roles — reviewer and implementer.
 ai-collab-bridge/
 ├── SKILL.md                # Entry point for Claude Code
 ├── README.md               # You are here
+├── install.sh              # One-shot installer — wires every AI CLI on the machine
 │
 ├── scripts/
-│   ├── stage-packet.sh     # Build a packet from `git diff`
+│   ├── stage-packet.sh     # Build a packet from `git diff` (incl. untracked files)
 │   ├── request-review.sh   # Send the packet to another AI's CLI
-│   └── detect-role.sh      # Best-effort role detection
+│   ├── detect-role.sh      # Best-effort role detection
+│   └── doctor.sh           # Environment diagnosis
+│
+├── codex/
+│   └── ai-collab-bridge.toml   # Codex named-subagent definition (install.sh copies this)
 │
 ├── templates/
 │   ├── review-request.md   # Wraps the packet when sending
@@ -214,6 +228,7 @@ ai-collab-bridge/
 │   ├── handoff-protocol.md # Formal spec
 │   ├── role-claude.md
 │   ├── role-codex.md
+│   ├── role-gemini.md
 │   └── role-generic.md
 │
 ├── examples/
@@ -240,9 +255,11 @@ Run the built-in doctor first — it catches most setup issues in one pass:
 | `<cli> CLI not found in PATH`                                                             | CLI isn't installed or shell can't see it                                   | Install it; if just installed, restart your shell so PATH refreshes                              |
 | Codex review hangs for minutes without responding                                         | Codex tried to bootstrap user-config MCP servers (Cloudflare, GitHub) that need their own auth and stalled out | The default `AI_COLLAB_CODEX_CMD` passes `--ignore-user-config` to skip MCP bootstrap. If you overrode the default, add that flag back |
 | Codex prints `ERROR rmcp::transport::worker: ... AuthRequired`                            | User-config MCP servers failing to authenticate                             | Same as above — make sure `--ignore-user-config` is in your codex invocation                     |
-| `request-review.sh` hangs forever                                                         | The target CLI is in interactive mode and waiting on TTY                    | Use the non-interactive subcommand: codex → `codex exec` or `codex exec review`; claude → `claude -p` |
-| Claude prints `401 Invalid authentication credentials`                                     | Saved Claude Code auth is stale or rejected server-side                     | Run `claude auth login --claudeai`, then verify with `claude -p --strict-mcp-config --mcp-config '{"mcpServers":{}}' --no-session-persistence "Reply with OK only."` |
-| Claude review hangs after auth succeeds                                                    | User/project MCP servers or hooks are slowing session startup               | The default Claude bridge command uses an empty MCP config and no session persistence. If you override `AI_COLLAB_CLAUDE_CMD`, keep equivalent isolation flags unless you intentionally need MCP tools |
+| `request-review.sh` exits 7 ("timed out")                                                 | The target CLI hung — waiting on TTY/auth, or the review genuinely takes long | Log in to the target CLI; raise the limit with `AI_COLLAB_TIMEOUT=<seconds>` (0 disables)       |
+| `request-review.sh` exits 8 with the CLI's output                                         | The target CLI failed mid-dispatch — logged out, rate-limited, or crashed    | Read the printed CLI output; usually `codex login` / `claude` / `gemini` auth needs a refresh    |
+| Claude prints `401 Invalid authentication credentials`                                     | Saved Claude Code auth is stale or rejected server-side                     | Run `claude auth login --claudeai`, then verify with `claude -p --tools "" --strict-mcp-config "Reply with OK only."` |
+| Warning about self-review                                                                 | The target is the same model as the caller — only one CLI installed?        | Install a second CLI for cross-model coverage, or accept fresh-context self-review (`AI_COLLAB_ALLOW_SELF=1` silences) |
+| `stage-packet.sh` refuses the packet ("appears to contain secrets")                       | The diff matches common credential patterns                                 | Remove the secrets from the change, or `AI_COLLAB_ALLOW_SECRETS=1` for false positives           |
 | Want to skip the pre-flight `--version` probe                                             | You know what you're doing                                                  | `AI_COLLAB_SKIP_PROBE=1 ./scripts/request-review.sh …`                                          |
 | Probe rejects an `env`-wrapped or `timeout`-wrapped override                               | Known wrappers (`env`, `nice`, `timeout`, `sudo`, `nohup`, …) cause the probe to skip itself rather than mis-probe the wrapper | This is intentional — the probe defers to you for wrapped commands. Combine with `AI_COLLAB_SKIP_PROBE=1` if you also want to silence other checks |
 | `stage-packet.sh` says the diff is empty                                                  | You're not in a git repo, or the base ref has no diff against HEAD          | Run from your project root; pass an explicit base ref: `stage-packet.sh origin/main`             |
@@ -276,6 +293,6 @@ Made by **[Uygar Duzgun](https://uygarduzgun.com)** &nbsp;·&nbsp; [@uygaroffici
 <a href="https://www.linkedin.com/in/uygar-duzgun-b6b472165/">linkedin</a>
 </sub>
 
-[MIT](LICENSE)&nbsp;·&nbsp;v0.1
+[MIT](LICENSE)&nbsp;·&nbsp;v0.5
 
 </div>
