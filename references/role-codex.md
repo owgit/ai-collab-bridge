@@ -40,16 +40,18 @@ You finished work and want Claude (or another AI) to look it over.
 
 1. **Stage the packet:**
    ```bash
+   PACKET=$(mktemp -t packet)
    SUMMARY="What the change does in one or two sentences" \
    QUESTIONS="Anything specific you want focused on" \
-   <skill-root>/scripts/stage-packet.sh <base-ref> > /tmp/packet.md
+   <skill-root>/scripts/stage-packet.sh <base-ref> > "$PACKET"
    ```
 2. **Request the review:**
    ```bash
-   <skill-root>/scripts/request-review.sh claude /tmp/packet.md
+   <skill-root>/scripts/request-review.sh auto "$PACKET"
    ```
+   (`auto` picks a healthy CLI that isn't you; name `claude`/`gemini` to choose explicitly.)
 3. **Read the response.** Disagree with reasoning, not dismissal.
-4. **Re-request after material changes.** Each round is independent.
+4. **Re-request after material changes.** Pass the previous response via `PREV_RESPONSE=<file>` so the reviewer sees what round 1 said.
 
 ### What to avoid
 

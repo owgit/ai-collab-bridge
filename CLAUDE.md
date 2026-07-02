@@ -46,12 +46,17 @@ The role playbook is `references/role-claude.md`. Read it before producing the r
 You finished work. You want Codex (or another AI) to look it over:
 
 ```bash
+PACKET=$(mktemp -t packet)
+
 SUMMARY="Brief description of the change" \
 QUESTIONS="What you want focused on" \
-~/.claude/skills/ai-collab-bridge/scripts/stage-packet.sh <base-ref> > /tmp/packet.md
+~/.claude/skills/ai-collab-bridge/scripts/stage-packet.sh <base-ref> > "$PACKET"
 
-~/.claude/skills/ai-collab-bridge/scripts/request-review.sh codex /tmp/packet.md
+~/.claude/skills/ai-collab-bridge/scripts/request-review.sh auto "$PACKET"
+# `auto` picks a healthy CLI that isn't you; name `codex`/`gemini` to choose explicitly
 ```
+
+The exit code encodes the verdict: `0` APPROVE, `10` CONCERNS, `20` BLOCK, `6` malformed response. On re-review rounds, pass the previous response file via `PREV_RESPONSE=<file>` when staging.
 
 Read the response carefully. Even when the reviewer is wrong, understand why they thought what they thought — the misunderstanding often points at real ambiguity in the code. Don't ship past `BLOCK` without resolving the block.
 

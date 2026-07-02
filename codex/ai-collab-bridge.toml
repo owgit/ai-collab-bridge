@@ -13,12 +13,13 @@ Repo: https://github.com/owgit/ai-collab-bridge
 
 1. Determine base ref (default: main; override if user specifies).
 2. Compose SUMMARY (1-3 sentences about the change) and QUESTIONS (focus areas — what should the reviewer pay extra attention to).
-3. Stage the packet:
-   SUMMARY="..." QUESTIONS="..." ~/.claude/skills/ai-collab-bridge/scripts/stage-packet.sh <base-ref> > /tmp/packet.md
+3. Stage the packet (mktemp gives it private perms and an unpredictable name):
+   PACKET=$(mktemp -t packet)
+   SUMMARY="..." QUESTIONS="..." ~/.claude/skills/ai-collab-bridge/scripts/stage-packet.sh <base-ref> > "$PACKET"
 4. Dispatch:
-   ~/.claude/skills/ai-collab-bridge/scripts/request-review.sh <target> /tmp/packet.md
-   Targets: claude | gemini | codex (yes, codex can review codex too if the user explicitly asks).
-5. Read the response. If verdict is BLOCK, fix and re-request. If CONCERNS, triage. If APPROVE, ship.
+   ~/.claude/skills/ai-collab-bridge/scripts/request-review.sh <target> "$PACKET"
+   Targets: auto | claude | gemini | hermes | codex. Prefer `auto` — it picks a healthy CLI that is not you. (Codex can review Codex too if the user explicitly asks; the script warns it is same-model.)
+5. Read the response. The exit code encodes the verdict: 0 APPROVE, 10 CONCERNS, 20 BLOCK, 6 malformed. If BLOCK, fix and re-request (pass the prior response via PREV_RESPONSE=<file>). If CONCERNS, triage. If APPROVE, ship.
 
 ## When the user delivers a packet to you for review (REVIEWER role)
 

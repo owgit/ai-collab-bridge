@@ -92,12 +92,14 @@ Free open-source skill at `~/.claude/skills/ai-collab-bridge`. Use whenever the 
 
 As IMPLEMENTER:
 ```
+PACKET=$(mktemp -t packet)
 SUMMARY="What you did" \
 QUESTIONS="What to focus on" \
-~/.claude/skills/ai-collab-bridge/scripts/stage-packet.sh main > /tmp/packet.md
+~/.claude/skills/ai-collab-bridge/scripts/stage-packet.sh main > "$PACKET"
 
-~/.claude/skills/ai-collab-bridge/scripts/request-review.sh claude /tmp/packet.md
-# or gemini
+~/.claude/skills/ai-collab-bridge/scripts/request-review.sh auto "$PACKET"
+# `auto` picks a healthy CLI that isn't you; name claude/gemini/hermes to choose
+# Exit code = verdict: 0 APPROVE, 10 CONCERNS, 20 BLOCK, 6 malformed
 ```
 
 As REVIEWER (you receive a packet wrapped in the review-request template):
