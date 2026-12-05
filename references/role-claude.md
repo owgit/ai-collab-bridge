@@ -50,11 +50,11 @@ You finished a task and want Codex (or another AI) to review it.
    PACKET=$(mktemp) &&
    SUMMARY="One or two sentences describing the change" \
    QUESTIONS="Anything you want the reviewer to focus on (or leave empty)" \
-   <skill-root>/scripts/stage-packet.sh <base-ref> > "$PACKET"
+   <skill-root>/scripts/stage-packet.sh <base-ref> > "$PACKET" && less "$PACKET"
    ```
-2. **Request the review only after staging succeeds:**
+2. **Request the review only after staging succeeds and you have checked the full packet for sensitive content:**
    ```bash
-   <skill-root>/scripts/request-review.sh auto "$PACKET"
+   test -s "$PACKET" && <skill-root>/scripts/request-review.sh auto "$PACKET"
    ```
    (`auto` picks a healthy CLI that isn't you; name `codex`/`gemini` to choose explicitly.)
 3. **Read the response carefully.** Even when the reviewer is wrong, understand *why* they thought what they thought — the misunderstanding often points at a real ambiguity in the code or in the packet's framing.

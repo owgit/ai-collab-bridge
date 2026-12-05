@@ -78,7 +78,7 @@ Sections with no items may be omitted.
 | `CONCERNS` | There are issues but none are blocking | Triage; ship if you want, after considering each finding |
 | `BLOCK` | At least one finding is a hard stop | Fix and re-request review |
 
-There are no other valid verdicts. Start with `## Verdict` (optionally preceded by `# Review response`) and exactly one plain, unindented verdict value. Never wrap the verdict in a Markdown fence. Do not repeat a verdict heading, even in an example: the parser rejects ambiguous responses without rendering Markdown. Keep explanations in separate Markdown sections. Missing, ambiguous or non-contract output is not approval.
+There are no other valid verdicts. Start with `## Verdict` (optionally preceded by `# Review response`) and exactly one plain, unindented verdict value. Never wrap the verdict in a Markdown fence. Use prose rather than another verdict heading in examples. The parser checks raw lines, not rendered Markdown: the body may not contain a standalone `## Verdict` line (spaces or tabs around the heading and closing hashes are allowed), or a standalone `Verdict` line immediately underlined with hyphens. These lines are rejected even inside fenced examples. Keep explanations in separate Markdown sections. Missing, ambiguous or non-contract output is not approval.
 
 ## Re-requests
 

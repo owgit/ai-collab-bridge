@@ -18,8 +18,13 @@ This skill is a small, opinionated protocol for two (or more) AI models to revie
 PACKET=$(mktemp) &&
 SUMMARY="Add JWT auth middleware" \
 QUESTIONS="Check rate-limit handling and token expiry" \
-./scripts/stage-packet.sh main > "$PACKET" &&
-./scripts/request-review.sh auto "$PACKET"    # picks a healthy CLI that isn't you
+./scripts/stage-packet.sh main > "$PACKET" && less "$PACKET"
+```
+
+Send only after staging succeeds and you have checked the full packet for sensitive content:
+
+```bash
+test -s "$PACKET" && ./scripts/request-review.sh auto "$PACKET"
 ```
 
 To pick a reviewer explicitly, replace `auto` with `codex` or `claude`.

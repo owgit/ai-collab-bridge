@@ -42,11 +42,11 @@ You finished work and want Claude, Codex, or another AI to look it over.
    PACKET=$(mktemp) &&
    SUMMARY="What the change does in one or two sentences" \
    QUESTIONS="Anything specific you want focused on" \
-   <skill-root>/scripts/stage-packet.sh <base-ref> > "$PACKET"
+   <skill-root>/scripts/stage-packet.sh <base-ref> > "$PACKET" && less "$PACKET"
    ```
-2. **Request the review only after staging succeeds:**
+2. **Request the review only after staging succeeds and you have checked the full packet for sensitive content:**
    ```bash
-   <skill-root>/scripts/request-review.sh auto "$PACKET"
+   test -s "$PACKET" && <skill-root>/scripts/request-review.sh auto "$PACKET"
    ```
    (`auto` picks a healthy CLI that isn't you; name a target explicitly if you prefer.)
 3. **Read the response.** Disagree with reasoning, not dismissal.

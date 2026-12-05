@@ -30,8 +30,13 @@ A coding agent simplifies a page counter. The new code drops a partially filled 
 ```bash
 packet=$(mktemp) &&
 SUMMARY="Simplify page counting" QUESTIONS="Check partially filled last pages" \
-  ./scripts/stage-packet.sh HEAD > "$packet" &&
-  ./scripts/request-review.sh claude "$packet"
+  ./scripts/stage-packet.sh HEAD > "$packet" && less "$packet"
+```
+
+After previewing the packet, send it:
+
+```bash
+test -s "$packet" && ./scripts/request-review.sh claude "$packet"
 ```
 
 Actual Claude response from a two-line synthetic example, excerpted:
@@ -125,8 +130,13 @@ This works for Claude Code (auto-discovery handles it). For Codex CLI to also kn
 PACKET=$(mktemp) &&
 SUMMARY="Added JWT auth middleware" \
 QUESTIONS="Focus on rate-limit handling and token expiry" \
-~/.claude/skills/ai-collab-bridge/scripts/stage-packet.sh main > "$PACKET" &&
-~/.claude/skills/ai-collab-bridge/scripts/request-review.sh auto "$PACKET"
+~/.claude/skills/ai-collab-bridge/scripts/stage-packet.sh main > "$PACKET" && less "$PACKET"
+```
+
+Only send after staging succeeds and you have checked the full packet for sensitive content:
+
+```bash
+test -s "$PACKET" && ~/.claude/skills/ai-collab-bridge/scripts/request-review.sh auto "$PACKET"
 ```
 
 `auto` picks the first healthy CLI that isn't your own model (per `detect-role.sh`); name a target (`codex`, `claude`, `gemini`) to choose explicitly. The exit code encodes the verdict — `0` APPROVE · `10` CONCERNS · `20` BLOCK · `6` malformed response — so CI and scripts can branch on it.
