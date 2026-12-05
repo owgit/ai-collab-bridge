@@ -50,9 +50,9 @@ You finished a task and want Codex (or another AI) to review it.
    PACKET=$(mktemp) &&
    SUMMARY="One or two sentences describing the change" \
    QUESTIONS="Anything you want the reviewer to focus on (or leave empty)" \
-   <skill-root>/scripts/stage-packet.sh <base-ref> > "$PACKET" && less "$PACKET"
+   <skill-root>/scripts/stage-packet.sh <base-ref> > "$PACKET" && printf '%s\n' "$PACKET"
    ```
-2. **Request the review only after staging succeeds and you have checked the full packet for sensitive content:**
+2. **Read the entire staged file locally before dispatch.** Check it for sensitive content. In a fresh shell, set `PACKET` to the exact path printed above. The file-size check does not verify the preview:
    ```bash
    test -s "$PACKET" && <skill-root>/scripts/request-review.sh auto "$PACKET"
    ```

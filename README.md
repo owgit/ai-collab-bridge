@@ -133,7 +133,7 @@ QUESTIONS="Focus on rate-limit handling and token expiry" \
 ~/.claude/skills/ai-collab-bridge/scripts/stage-packet.sh main > "$PACKET" && less "$PACKET"
 ```
 
-Only send after staging succeeds and you have checked the full packet for sensitive content:
+Only send after staging succeeds and you have checked the full packet for sensitive content in the same shell session. The nonempty-file check does not verify that you inspected the packet:
 
 ```bash
 test -s "$PACKET" && ~/.claude/skills/ai-collab-bridge/scripts/request-review.sh auto "$PACKET"

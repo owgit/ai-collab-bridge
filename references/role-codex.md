@@ -43,9 +43,9 @@ You finished work and want Claude (or another AI) to look it over.
    PACKET=$(mktemp) &&
    SUMMARY="What the change does in one or two sentences" \
    QUESTIONS="Anything specific you want focused on" \
-   <skill-root>/scripts/stage-packet.sh <base-ref> > "$PACKET" && less "$PACKET"
+   <skill-root>/scripts/stage-packet.sh <base-ref> > "$PACKET" && printf '%s\n' "$PACKET"
    ```
-2. **Request the review only after staging succeeds and you have checked the full packet for sensitive content:**
+2. **Read the entire staged file locally before dispatch.** Check it for sensitive content. In a fresh shell, set `PACKET` to the exact path printed above. The file-size check does not verify the preview:
    ```bash
    test -s "$PACKET" && <skill-root>/scripts/request-review.sh auto "$PACKET"
    ```

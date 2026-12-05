@@ -18,10 +18,10 @@ This skill is a small, opinionated protocol for two (or more) AI models to revie
 PACKET=$(mktemp) &&
 SUMMARY="Add JWT auth middleware" \
 QUESTIONS="Check rate-limit handling and token expiry" \
-./scripts/stage-packet.sh main > "$PACKET" && less "$PACKET"
+./scripts/stage-packet.sh main > "$PACKET" && printf '%s\n' "$PACKET"
 ```
 
-Send only after staging succeeds and you have checked the full packet for sensitive content:
+Read the entire staged file locally to check it for sensitive content before sending. If the next command runs in a fresh shell, set `PACKET` to the exact path printed above. The nonempty-file check does not verify the preview:
 
 ```bash
 test -s "$PACKET" && ./scripts/request-review.sh auto "$PACKET"
