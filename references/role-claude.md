@@ -47,12 +47,12 @@ You finished a task and want Codex (or another AI) to review it.
 
 1. **Stage your work into a packet.** Run:
    ```bash
-   PACKET=$(mktemp -t packet)
+   PACKET=$(mktemp) &&
    SUMMARY="One or two sentences describing the change" \
    QUESTIONS="Anything you want the reviewer to focus on (or leave empty)" \
    <skill-root>/scripts/stage-packet.sh <base-ref> > "$PACKET"
    ```
-2. **Request the review:**
+2. **Request the review only after staging succeeds:**
    ```bash
    <skill-root>/scripts/request-review.sh auto "$PACKET"
    ```

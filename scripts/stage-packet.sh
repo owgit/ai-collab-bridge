@@ -14,7 +14,8 @@
 #   $AI_COLLAB_ALLOW_SECRETS=1 — bypass the secret-scan gate
 #
 # Inputs (args):
-#   $1          — git base ref to diff against (default: HEAD)
+#   --include-untracked — optional first argument; include new untracked files
+#   base-ref            — Git base ref to diff against (default: HEAD)
 #
 # Output:
 #   The packet is written to stdout. Redirect to a file (prefer mktemp over
@@ -62,11 +63,17 @@ fi
 # packet, and 3 lines of context routinely crops out the enclosing function
 # signature, guards, and error handling the review depends on.
 DIFF=$(git diff --no-ext-diff --no-textconv -U"${AI_COLLAB_DIFF_CONTEXT:-10}" "$BASE_TREE" --)
-STAT=$(git diff --no-ext-diff --stat "$BASE_TREE" --)
+STAT=$(git diff --no-ext-diff --no-textconv --stat "$BASE_TREE" --)
 
 # A no-index diff returns 1 for differences. Fail on other errors rather
 # than emit a partial packet. NUL-delimited paths preserve unusual names.
 if [ "$INCLUDE_UNTRACKED" = "1" ]; then
+    untracked_list=$(mktemp "${TMPDIR:-/tmp}/ai-collab-untracked.XXXXXX")
+    trap 'rm -f -- "$untracked_list"' EXIT
+    if ! git ls-files --others --exclude-standard -z > "$untracked_list" 2>/dev/null; then
+        echo "Error: could not list untracked files; packet not written." >&2
+        exit 1
+    fi
     while IFS= read -r -d '' f; do
         [ -f "$f" ] && [ ! -L "$f" ] || continue
         status=0
@@ -80,7 +87,7 @@ if [ "$INCLUDE_UNTRACKED" = "1" ]; then
 $added"
         STAT="$STAT
  (untracked) $(printf '%q' "$f")"
-    done < <(git ls-files --others --exclude-standard -z)
+    done < "$untracked_list"
 fi
 
 if [ -z "$DIFF" ] && [ -z "$STAT" ]; then
@@ -108,11 +115,15 @@ if [ "${AI_COLLAB_ALLOW_SECRETS:-}" != "1" ]; then
     CRED_SCAN_RE='AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|(^|[^A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{35}|xox[abprs]-[0-9A-Za-z-]{10,}|[A-Z_]*(SECRET|TOKEN|PASSWORD|API_KEY)[A-Z_]*=[^[:space:]]{6,}|^\+\+\+ b/(.*/)?\.env'
     scan_section() {
         local label="$1" matches
-        if ! matches=$(AI_COLLAB_SCAN_PATTERN="$CRED_SCAN_RE" awk '
-            $0 ~ ENVIRON["AI_COLLAB_SCAN_PATTERN"] {
-                print NR
-                if (++count == 20) exit
-            }'); then
+        # grep -E supports interval expressions on older Linux too. Keep
+        # only line numbers and drain the pipe, so SIGPIPE cannot hide errors.
+        if ! matches=$(
+            set +e
+            LC_ALL=C grep -nE -- "$CRED_SCAN_RE" 2>/dev/null |
+                awk -F: 'NR <= 20 { print $1 }'
+            statuses=("${PIPESTATUS[@]}")
+            [ "${statuses[0]}" -le 1 ] && [ "${statuses[1]}" -eq 0 ]
+        ); then
             echo "Error: the credential check failed; packet not written." >&2
             exit 1
         fi

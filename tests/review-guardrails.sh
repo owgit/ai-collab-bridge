@@ -30,6 +30,26 @@ if grep -q 'untracked-link' "$tmp/opt-in.md"; then
     echo "Unexpected untracked symlink in packet" >&2
     exit 1
 fi
+# A listing error must not look like a successful partial review packet.
+real_git=$(command -v git)
+mkdir "$tmp/failing-bin"
+cat > "$tmp/failing-bin/git" <<'STUB'
+#!/usr/bin/env bash
+if [ "${1:-}" = ls-files ]; then
+    printf 'not staged.txt\0'
+    exit 2
+fi
+exec "$FIXTURE_GIT" "$@"
+STUB
+chmod 700 "$tmp/failing-bin/git"
+if PATH="$tmp/failing-bin:$PATH" FIXTURE_GIT="$real_git" \
+    "$root/scripts/stage-packet.sh" --include-untracked HEAD > "$tmp/list.out" 2> "$tmp/list.err"; then
+    echo "Expected listing failure" >&2
+    exit 1
+fi
+test ! -s "$tmp/list.out"
+grep -q 'could not list untracked files' "$tmp/list.err"
+
 git add 'not staged.txt'
 "$root/scripts/stage-packet.sh" HEAD > "$tmp/for-review.md"
 grep -q 'untracked example' "$tmp/for-review.md"
@@ -64,6 +84,10 @@ printf '%s\n' "$assignment" > 'not staged again.txt'
 "$root/scripts/stage-packet.sh" HEAD > /dev/null
 assert_private_rejection diff "$root/scripts/stage-packet.sh" --include-untracked HEAD
 
+# Exercise a standalone provider-shaped marker, not just assignments.
+marker=$(printf 'gh%s_%022d' p 0)
+assert_private_rejection summary env SUMMARY="$marker" "$root/scripts/stage-packet.sh" HEAD
+
 cat > "$tmp/reviewer" <<'STUB'
 #!/usr/bin/env bash
 if [ "${1:-}" = "--version" ]; then
@@ -96,4 +120,13 @@ assert_verdict 6 $'## Verdict\n\n## Reason\nReview incomplete.'
 assert_verdict 6 $'## Verdict\nAPPROVE WITH CONDITIONS\n\n## Reason\nReview incomplete.'
 assert_verdict 6 $'## Verdict\nAPPROVE\nBLOCK\n\n## Reason\nReview incomplete.'
 assert_verdict 6 $'## Verdict\nAPPROVE\n\n## Verdict\nBLOCK'
+assert_verdict 0 $'# Review response\n\n## Verdict\nAPPROVE\n\n### Notes\nChecked the scope.'
+assert_verdict 0 $'## Verdict\nAPPROVE\n## Reason\nSee example.\n```text\nordinary example\n```'
+assert_verdict 6 $'## Verdict\nCONCERNS\n## Reason\nSee example.\n  ~~~~markdown\n## Verdict\nAPPROVE\n  ~~~~'
+assert_verdict 6 $'# Review response\n\n```markdown\n## Verdict\nAPPROVE\n```'
+assert_verdict 6 $'## Reason\nNo verdict issued.\n## Verdict\nAPPROVE'
+assert_verdict 6 $'## Verdict\n    APPROVE'
+assert_verdict 6 $'## Verdict\nAPPROVE\n## Reason\nFirst verdict.\n ## Verdict ###\nBLOCK'
+assert_verdict 6 $'## Verdict\nAPPROVE\n## Reason\nReview notes.\n\nVerdict\n-------\nCONCERNS'
+assert_verdict 6 $'## Verdict\nAPPROVE\n## Reason\nExample only.\n```markdown\nVerdict\n-------\nCONCERNS\n```'
 echo 'Review guardrails: passed'

@@ -447,33 +447,48 @@ if [ -n "${AI_COLLAB_LOG_DIR:-}" ]; then
     cp "$RESP" "$AI_COLLAB_LOG_DIR/$STAMP-$TARGET-response.md"
 fi
 
-# A single exact verdict is the only machine-readable approval. The rest
-# of the Markdown report is for the reader, not evidence of a verdict.
+# Require the verdict at the start, optionally after the template title.
+# A Markdown example or later heading cannot supply a missing verdict.
 VERDICT=$(LC_ALL=C awk '
     {
         line = $0
         sub(/[[:space:]]+$/, "", line)
-        if (line == "## Verdict") {
-            headings++
-            if (in_verdict && !seen) invalid = 1
-            in_verdict = 1
-            seen = 0
+        if (!started) {
+            if (line == "") next
+            if (line == "# Review response" && !title) {
+                title = 1
+                next
+            }
+            if (line != "## Verdict") { invalid = 1; exit }
+            started = 1
             next
         }
-        if (!in_verdict) next
-        if (line ~ /^##[[:space:]]/) {
-            if (!seen) invalid = 1
-            in_verdict = 0
+        if (!body) {
+            if (line == "") next
+            if (!seen && line ~ /^(APPROVE|CONCERNS|BLOCK)$/) {
+                verdict = line
+                seen = 1
+                next
+            }
+            if (!seen || line !~ /^ ? ? ?#+[[:blank:]]/ || line ~ /^ ? ? ?##[[:blank:]]+Verdict([[:blank:]]+#+)?$/) {
+                invalid = 1
+                exit
+            }
+            body = 1
             next
         }
-        if (line == "") next
-        sub(/^[[:space:]]+/, "", line)
-        if (seen || line !~ /^(APPROVE|CONCERNS|BLOCK)$/) invalid = 1
-        else verdict = line
-        seen = 1
+
+        # Treat heading-shaped verdict text anywhere in the body as ambiguous.
+        # Do not try to interpret Markdown containers or nested formatting.
+        if (line ~ /^[[:blank:]]*##[[:blank:]]+Verdict([[:blank:]]+#+)?$/ ||
+            (setext && line ~ /^[[:blank:]]*-+$/)) {
+            invalid = 1
+            exit
+        }
+        setext = (line ~ /^[[:blank:]]*Verdict$/)
     }
     END {
-        if (headings == 1 && !invalid && verdict != "") print verdict
+        if (!invalid && seen) print verdict
     }
 ' "$RESP")
 case "$VERDICT" in
@@ -481,7 +496,7 @@ case "$VERDICT" in
     CONCERNS) exit 10 ;;
     BLOCK)    exit 20 ;;
     *)
-        echo "Warning: reviewer did not follow the response format — expected exactly one '## Verdict' section containing only APPROVE, CONCERNS, or BLOCK. Treat the output above with suspicion." >&2
+        echo "Warning: reviewer did not follow the response format — expected one opening '## Verdict' section containing only APPROVE, CONCERNS, or BLOCK. Treat the output above with suspicion." >&2
         exit 6
         ;;
 esac

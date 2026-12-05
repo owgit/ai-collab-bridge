@@ -28,7 +28,7 @@ We don't have to inherit them.*
 A coding agent simplifies a page counter. The new code drops a partially filled last page. Instead of asking Claude to review an entire checkout, the implementing agent sends just the diff and one focus question:
 
 ```bash
-packet=$(mktemp -t review-packet)
+packet=$(mktemp) &&
 SUMMARY="Simplify page counting" QUESTIONS="Check partially filled last pages" \
   ./scripts/stage-packet.sh HEAD > "$packet" &&
   ./scripts/request-review.sh claude "$packet"
@@ -122,12 +122,10 @@ This works for Claude Code (auto-discovery handles it). For Codex CLI to also kn
 ### You just finished work and want a second pair of eyes
 
 ```bash
-PACKET=$(mktemp -t packet)   # private perms + unpredictable name, unlike a fixed /tmp path
-
+PACKET=$(mktemp) &&
 SUMMARY="Added JWT auth middleware" \
 QUESTIONS="Focus on rate-limit handling and token expiry" \
-~/.claude/skills/ai-collab-bridge/scripts/stage-packet.sh main > "$PACKET"
-
+~/.claude/skills/ai-collab-bridge/scripts/stage-packet.sh main > "$PACKET" &&
 ~/.claude/skills/ai-collab-bridge/scripts/request-review.sh auto "$PACKET"
 ```
 

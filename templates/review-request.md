@@ -4,7 +4,7 @@ You are being asked to review code through the AI Collab Bridge.
 
 Read the packet below carefully, then respond using the exact format shown in the RESPONSE FORMAT section that follows:
 
-1. A single-line verdict: `APPROVE`, `CONCERNS`, or `BLOCK`
+1. Start with `# Review response` (optional), then `## Verdict` and exactly one plain, unindented line: `APPROVE`, `CONCERNS`, or `BLOCK`. Do not wrap the response in a code fence or repeat a verdict heading in examples; describe those examples in prose.
 2. A 1-2 sentence reason
 3. A structured list of findings, grouped by Bugs / Security / Quality / Suggestions
 4. Every finding must include a `file:line` reference and a clear reason

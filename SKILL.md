@@ -15,16 +15,14 @@ This skill is a small, opinionated protocol for two (or more) AI models to revie
 ### If you are the IMPLEMENTER (you just finished work and want a second pair of eyes)
 
 ```bash
-PACKET=$(mktemp -t packet)   # mktemp: private perms, unpredictable name
-
+PACKET=$(mktemp) &&
 SUMMARY="Add JWT auth middleware" \
 QUESTIONS="Check rate-limit handling and token expiry" \
-./scripts/stage-packet.sh main > "$PACKET"
-
+./scripts/stage-packet.sh main > "$PACKET" &&
 ./scripts/request-review.sh auto "$PACKET"    # picks a healthy CLI that isn't you
-# or name one explicitly:
-./scripts/request-review.sh codex "$PACKET"
 ```
+
+To pick a reviewer explicitly, replace `auto` with `codex` or `claude`.
 
 Untracked files are excluded by default. Stage specific new files with `git add` or opt in with `--include-untracked`, and preview the packet before sending it to the target provider.
 

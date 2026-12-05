@@ -39,12 +39,12 @@ You finished work and want Claude, Codex, or another AI to look it over.
 
 1. **Stage the packet:**
    ```bash
-   PACKET=$(mktemp -t packet)
+   PACKET=$(mktemp) &&
    SUMMARY="What the change does in one or two sentences" \
    QUESTIONS="Anything specific you want focused on" \
    <skill-root>/scripts/stage-packet.sh <base-ref> > "$PACKET"
    ```
-2. **Request the review:**
+2. **Request the review only after staging succeeds:**
    ```bash
    <skill-root>/scripts/request-review.sh auto "$PACKET"
    ```
