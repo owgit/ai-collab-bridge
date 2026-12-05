@@ -23,6 +23,33 @@ We don't have to inherit them.*
 
 ---
 
+## 30-second walkthrough
+
+A coding agent simplifies a page counter. The new code drops a partially filled last page. Instead of asking Claude to review an entire checkout, the implementing agent sends just the diff and one focus question:
+
+```bash
+packet=$(mktemp -t review-packet)
+SUMMARY="Simplify page counting" QUESTIONS="Check partially filled last pages" \
+  ./scripts/stage-packet.sh HEAD > "$packet" &&
+  ./scripts/request-review.sh claude "$packet"
+```
+
+Actual Claude response from a two-line synthetic example, excerpted:
+
+```markdown
+## Verdict
+BLOCK
+
+### Bugs
+- pagination.py:2: total // page_size is floor division, which drops the remainder.
+  - page_count(11, 10) returns 1; the correct answer is 2.
+
+## What I did NOT check
+- Did not run any code or tests.
+```
+
+The bridge returned exit code **20**. The implementing agent now has a specific test and knows the reviewer did not run it. The bridge reviews; it does not change or merge your code.
+
 ## What it is
 
 A Claude Code skill (works as a standalone protocol too) that lets two or more AIs review each other's code via CLI handoffs.
@@ -106,7 +133,7 @@ QUESTIONS="Focus on rate-limit handling and token expiry" \
 
 `auto` picks the first healthy CLI that isn't your own model (per `detect-role.sh`); name a target (`codex`, `claude`, `gemini`) to choose explicitly. The exit code encodes the verdict — `0` APPROVE · `10` CONCERNS · `20` BLOCK · `6` malformed response — so CI and scripts can branch on it.
 
-> **Heads up:** the packet — your full diff — is sent to the target AI's API, possibly another vendor's. `stage-packet.sh` refuses diffs that look like they contain credentials (bypass with `AI_COLLAB_ALLOW_SECRETS=1`), but the scan is a heuristic, not a guarantee.
+> **Before dispatch:** The packet goes to the selected AI provider. Preview it locally. Untracked files are excluded by default; use `git add` for specific new files or explicitly pass `--include-untracked` after reviewing the directory. The credential check is heuristic, not a guarantee. A block reports section and line numbers without printing the matching content.
 
 ### You're the AI being asked to review
 
@@ -153,7 +180,7 @@ The protocol can't enforce honesty. But it nudges it.
 
 ## Benchmark
 
-A 3-eval test against vanilla Claude as baseline. Same prompts, same model, with-skill vs. without-skill:
+An exploratory three-task format-compliance check against vanilla Claude, using the same model and prompts. This small check does not measure general review quality or predict pass rates in other projects:
 
 | Metric         | With skill   | Without skill | Δ        |
 | -------------- | ------------ | ------------- | -------- |
@@ -213,7 +240,7 @@ ai-collab-bridge/
 ├── install.sh              # One-shot installer — wires every AI CLI on the machine
 │
 ├── scripts/
-│   ├── stage-packet.sh     # Build a packet from `git diff` (incl. untracked files)
+│   ├── stage-packet.sh     # Build a packet from `git diff` (untracked files opt-in)
 │   ├── request-review.sh   # Send the packet to another AI's CLI
 │   ├── detect-role.sh      # Best-effort role detection
 │   └── doctor.sh           # Environment diagnosis

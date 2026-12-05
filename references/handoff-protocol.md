@@ -30,7 +30,7 @@ The `scripts/stage-packet.sh` script produces exactly this format. Tooling that 
 
 Three notes on the packet body:
 
-- **Untracked files are included.** `stage-packet.sh` appends add-diffs (via `git diff --no-index`) for files not yet under version control, so brand-new files reach the reviewer too.
+- **Untracked files are excluded by default.** Use `git add` to include specific new files or pass `--include-untracked` before the base ref to include all non-ignored untracked regular files. Preview the packet before dispatch.
 - **Fences may be longer than three backticks.** The fence around the stat and diff blocks grows to exceed the longest backtick run inside the content, so diff lines like `` ``` `` cannot terminate the block early. Consumers should treat the fence length as variable.
 - **An optional `## Previous review` section** may appear after `Specific focus questions` on re-review rounds (see Re-requests below).
 
@@ -78,7 +78,7 @@ Sections with no items may be omitted.
 | `CONCERNS` | There are issues but none are blocking | Triage; ship if you want, after considering each finding |
 | `BLOCK` | At least one finding is a hard stop | Fix and re-request review |
 
-There are no other valid verdicts. Don't invent new ones — tooling depends on the three above.
+There are no other valid verdicts. Return exactly one plain value under exactly one `## Verdict` heading. Keep explanations in separate Markdown sections. Missing, ambiguous or non-contract output is not approval.
 
 ## Re-requests
 
@@ -101,7 +101,7 @@ Still using non-parameterized query for the audit log; question below.
 
 | Script | Behavior |
 |--------|----------|
-| `scripts/stage-packet.sh [base-ref]` | Produces a packet on stdout. Reads `SUMMARY`, `QUESTIONS`, and optional `PREV_RESPONSE` from env. Includes untracked files. Refuses diffs that look like they contain secrets. |
+| `scripts/stage-packet.sh [--include-untracked] [base-ref]` | Produces a packet on stdout. Reads `SUMMARY`, `QUESTIONS`, and optional `PREV_RESPONSE` from env. Excludes untracked files unless opted in. Refuses packets that look like they contain credentials and reports locations without values. |
 | `scripts/request-review.sh <target> <packet-path>` | Invokes the target AI's CLI with the packet wrapped in `templates/review-request.md` (plus the embedded response format). The prompt is delivered on the CLI's stdin. Returns the response on stdout; the exit code encodes the verdict (table below). Target `auto` picks the first healthy CLI that differs from your own role. |
 | `scripts/detect-role.sh` | Returns `claude`, `codex`, `gemini`, or `unknown`. Best-effort. |
 | `scripts/doctor.sh` | Environment diagnosis. Exit code = number of failed checks. |

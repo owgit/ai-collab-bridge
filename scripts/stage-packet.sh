@@ -2,7 +2,7 @@
 # stage-packet.sh — produce a review packet from a git diff
 #
 # Usage:
-#   SUMMARY="what you did" QUESTIONS="anything to focus on" ./stage-packet.sh [base-ref]
+#   SUMMARY="what you did" QUESTIONS="anything to focus on" ./stage-packet.sh [--include-untracked] [base-ref]
 #
 # Inputs (env):
 #   $SUMMARY        — 1-3 sentence description of the change (strongly recommended;
@@ -20,8 +20,8 @@
 #   The packet is written to stdout. Redirect to a file (prefer mktemp over
 #   a fixed /tmp path).
 #
-# Untracked (new) files are included as add-diffs — `git diff <base>` cannot
-# see them, and AI workflows routinely create files without `git add`.
+# Untracked files are excluded unless --include-untracked is passed. Git-added
+# files are tracked changes and are included without that flag.
 #
 # The packet — your full diff — is sent verbatim to the target AI's API,
 # possibly another vendor's. A basic secret scan blocks obvious credentials;
@@ -29,6 +29,15 @@
 
 set -euo pipefail
 
+INCLUDE_UNTRACKED=0
+if [ "${1:-}" = "--include-untracked" ]; then
+    INCLUDE_UNTRACKED=1
+    shift
+fi
+if [ "$#" -gt 1 ] || [[ "${1:-}" == -* ]]; then
+    echo "Usage: $0 [--include-untracked] [base-ref]" >&2
+    exit 1
+fi
 BASE="${1:-HEAD}"
 SUMMARY="${SUMMARY:-(no summary provided — implementer should describe the change)}"
 QUESTIONS="${QUESTIONS:-(none — open review)}"
@@ -44,56 +53,38 @@ if ! git rev-parse --git-dir >/dev/null 2>&1; then
     exit 1
 fi
 
-if ! git rev-parse --verify "$BASE" >/dev/null 2>&1; then
-    echo "Error: base ref '$BASE' does not exist" >&2
+if ! BASE_TREE=$(git rev-parse --verify "${BASE}^{tree}" 2>/dev/null); then
+    echo "Error: base ref must resolve to a Git tree." >&2
     exit 1
 fi
 
 # -U10 (default) instead of git's -U3: the reviewer only ever sees the
 # packet, and 3 lines of context routinely crops out the enclosing function
 # signature, guards, and error handling the review depends on.
-DIFF=$(git diff -U"${AI_COLLAB_DIFF_CONTEXT:-10}" "$BASE" 2>/dev/null || true)
-STAT=$(git diff --stat "$BASE" 2>/dev/null || true)
+DIFF=$(git diff --no-ext-diff --no-textconv -U"${AI_COLLAB_DIFF_CONTEXT:-10}" "$BASE_TREE" --)
+STAT=$(git diff --no-ext-diff --stat "$BASE_TREE" --)
 
-# Untracked files, as add-diffs. `git diff --no-index` exits 1 whenever the
-# files differ, hence the || true.
-UNTRACKED=$(git ls-files --others --exclude-standard)
-if [ -n "$UNTRACKED" ]; then
-    while IFS= read -r f; do
-        [ -f "$f" ] || continue
+# A no-index diff returns 1 for differences. Fail on other errors rather
+# than emit a partial packet. NUL-delimited paths preserve unusual names.
+if [ "$INCLUDE_UNTRACKED" = "1" ]; then
+    while IFS= read -r -d '' f; do
+        [ -f "$f" ] && [ ! -L "$f" ] || continue
+        status=0
+        added=$(git diff --no-ext-diff --no-textconv --no-index -- /dev/null "$f") || status=$?
+        if [ "$status" -gt 1 ]; then
+            echo "Error: could not read an untracked diff." >&2
+            exit 1
+        fi
         DIFF="$DIFF
 
-$(git diff --no-index -- /dev/null "$f" 2>/dev/null || true)"
+$added"
         STAT="$STAT
- (untracked) $f"
-    done <<< "$UNTRACKED"
+ (untracked) $(printf '%q' "$f")"
+    done < <(git ls-files --others --exclude-standard -z)
 fi
 
 if [ -z "$DIFF" ] && [ -z "$STAT" ]; then
     echo "Warning: no diff against $BASE — packet will be empty" >&2
-fi
-
-# Secret-scan gate. The packet crosses vendor boundaries; obvious
-# credentials should never leave the machine by accident.
-# ponytail: grep heuristic for common token shapes, not a secret scanner —
-# swap in gitleaks/trufflehog if real coverage is ever needed.
-if [ "${AI_COLLAB_ALLOW_SECRETS:-}" != "1" ]; then
-    # Named CRED_SCAN_RE (not *SECRET*=...) so the definition itself cannot
-    # match its own env-assignment pattern when this script appears in a diff.
-    CRED_SCAN_RE='AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|(^|[^A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{35}|xox[abprs]-[0-9A-Za-z-]{10,}|[A-Z_]*(SECRET|TOKEN|PASSWORD|API_KEY)[A-Z_]*=[^[:space:]]{6,}|^\+\+\+ b/(.*/)?\.env'
-    MATCHES=$(printf '%s\n' "$DIFF" | grep -nE "$CRED_SCAN_RE" | head -20 || true)
-    if [ -n "$MATCHES" ]; then
-        cat <<EOF >&2
-Error: the diff appears to contain secrets. This packet would be sent
-verbatim to another vendor's API. Matching diff lines:
-
-$MATCHES
-
-Remove the secrets, or — if these are false positives — re-run with
-AI_COLLAB_ALLOW_SECRETS=1.
-EOF
-        exit 1
-    fi
 fi
 
 # Optional previous-round review, so re-reviews don't re-litigate findings
@@ -109,6 +100,33 @@ $(cat "$PREV_RESPONSE")
     else
         echo "Warning: PREV_RESPONSE '$PREV_RESPONSE' not readable — omitting the previous-review section" >&2
     fi
+fi
+
+# Scan every field that is sent, not just the diff. Print locations but never
+# the contents or paths from matched lines; stderr often reaches CI logs.
+if [ "${AI_COLLAB_ALLOW_SECRETS:-}" != "1" ]; then
+    CRED_SCAN_RE='AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|(^|[^A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}|AIza[0-9A-Za-z_-]{35}|xox[abprs]-[0-9A-Za-z-]{10,}|[A-Z_]*(SECRET|TOKEN|PASSWORD|API_KEY)[A-Z_]*=[^[:space:]]{6,}|^\+\+\+ b/(.*/)?\.env'
+    scan_section() {
+        local label="$1" matches
+        if ! matches=$(AI_COLLAB_SCAN_PATTERN="$CRED_SCAN_RE" awk '
+            $0 ~ ENVIRON["AI_COLLAB_SCAN_PATTERN"] {
+                print NR
+                if (++count == 20) exit
+            }'); then
+            echo "Error: the credential check failed; packet not written." >&2
+            exit 1
+        fi
+        if [ -n "$matches" ]; then
+            printf 'Error: possible credential in %s (section-relative lines):\n%s\nPacket not written. Remove the match before retrying.\n' \
+                "$label" "$matches" >&2
+            exit 1
+        fi
+    }
+    scan_section "diff" <<< "$DIFF"
+    scan_section "changed-file list" <<< "$STAT"
+    scan_section "summary" <<< "$SUMMARY"
+    scan_section "focus questions" <<< "$QUESTIONS"
+    scan_section "previous review" <<< "$PREV_SECTION"
 fi
 
 # A diff context line like ' ```' is a valid CommonMark closing fence, so a

@@ -26,6 +26,8 @@ QUESTIONS="Check rate-limit handling and token expiry" \
 ./scripts/request-review.sh codex "$PACKET"
 ```
 
+Untracked files are excluded by default. Stage specific new files with `git add` or opt in with `--include-untracked`, and preview the packet before sending it to the target provider.
+
 The exit code encodes the verdict — `0` APPROVE, `10` CONCERNS, `20` BLOCK, `6` malformed response — so scripts can branch on the outcome (full table in `references/handoff-protocol.md`).
 
 ### If you are the REVIEWER (another AI called you)

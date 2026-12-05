@@ -447,17 +447,41 @@ if [ -n "${AI_COLLAB_LOG_DIR:-}" ]; then
     cp "$RESP" "$AI_COLLAB_LOG_DIR/$STAMP-$TARGET-response.md"
 fi
 
-# Map the verdict to an exit code so scripts and CI can branch on the
-# outcome without parsing markdown. A response with no recognizable verdict
-# is NOT treated as approval — garbage (rate-limit notices, free prose)
-# must stay distinguishable from a real review.
-VERDICT=$(grep -m1 -A3 '^## Verdict' "$RESP" | grep -m1 -oE 'APPROVE|CONCERNS|BLOCK' || true)
+# A single exact verdict is the only machine-readable approval. The rest
+# of the Markdown report is for the reader, not evidence of a verdict.
+VERDICT=$(LC_ALL=C awk '
+    {
+        line = $0
+        sub(/[[:space:]]+$/, "", line)
+        if (line == "## Verdict") {
+            headings++
+            if (in_verdict && !seen) invalid = 1
+            in_verdict = 1
+            seen = 0
+            next
+        }
+        if (!in_verdict) next
+        if (line ~ /^##[[:space:]]/) {
+            if (!seen) invalid = 1
+            in_verdict = 0
+            next
+        }
+        if (line == "") next
+        sub(/^[[:space:]]+/, "", line)
+        if (seen || line !~ /^(APPROVE|CONCERNS|BLOCK)$/) invalid = 1
+        else verdict = line
+        seen = 1
+    }
+    END {
+        if (headings == 1 && !invalid && verdict != "") print verdict
+    }
+' "$RESP")
 case "$VERDICT" in
     APPROVE)  exit 0 ;;
     CONCERNS) exit 10 ;;
     BLOCK)    exit 20 ;;
     *)
-        echo "Warning: reviewer did not follow the response format — no '## Verdict' section with APPROVE/CONCERNS/BLOCK found. Treat the output above with suspicion." >&2
+        echo "Warning: reviewer did not follow the response format — expected exactly one '## Verdict' section containing only APPROVE, CONCERNS, or BLOCK. Treat the output above with suspicion." >&2
         exit 6
         ;;
 esac
