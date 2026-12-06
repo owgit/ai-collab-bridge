@@ -45,11 +45,11 @@ You finished work and want Claude (or another AI) to look it over.
    QUESTIONS="Anything specific you want focused on" \
    <skill-root>/scripts/stage-packet.sh <base-ref> > "$PACKET" && printf '%s\n' "$PACKET"
    ```
-2. **Read the entire staged file locally before dispatch.** Check it for sensitive content. In a fresh shell, set `PACKET` to the exact path printed above. The file-size check does not verify the preview:
+2. **Read the entire staged file locally before dispatch.** Check it for sensitive content and use only a destination authorized for this packet. In a fresh shell, set `PACKET` to the exact path printed above. The file-size check does not verify the preview:
    ```bash
    test -s "$PACKET" && <skill-root>/scripts/request-review.sh auto "$PACKET"
    ```
-   (`auto` picks a healthy CLI that isn't you; name `claude`/`gemini` to choose explicitly.)
+   (`auto` tries a different healthy reviewer and may fall back to the same model; name `claude`/`gemini` to choose explicitly.)
 3. **Read the response.** Disagree with reasoning, not dismissal.
 4. **Re-request after material changes.** Pass the previous response via `PREV_RESPONSE=<file>` so the reviewer sees what round 1 said.
 

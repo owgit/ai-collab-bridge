@@ -92,13 +92,15 @@ Free open-source skill at `~/.claude/skills/ai-collab-bridge`. Use whenever the 
 
 As IMPLEMENTER:
 ```
-PACKET=$(mktemp -t packet)
+PACKET=$(mktemp) &&
 SUMMARY="What you did" \
 QUESTIONS="What to focus on" \
-~/.claude/skills/ai-collab-bridge/scripts/stage-packet.sh main > "$PACKET"
+~/.claude/skills/ai-collab-bridge/scripts/stage-packet.sh main > "$PACKET" && printf '%s\n' "$PACKET"
 
-~/.claude/skills/ai-collab-bridge/scripts/request-review.sh auto "$PACKET"
-# `auto` picks a healthy CLI that isn't you; name claude/gemini/hermes to choose
+# Inspect the full packet locally and use a provider authorized for this code.
+# In a fresh shell, set PACKET to the exact path printed above.
+test -s "$PACKET" && ~/.claude/skills/ai-collab-bridge/scripts/request-review.sh claude "$PACKET"
+# Replace claude with the approved reviewer. A valid verdict is not merge approval.
 # Exit code = verdict: 0 APPROVE, 10 CONCERNS, 20 BLOCK, 6 malformed
 ```
 

@@ -1,6 +1,6 @@
 ---
 name: ai-collab-bridge
-description: A collaboration protocol for Claude, Codex, and other CLI-capable AI models to review each other's code via CLI handoffs. Use this skill whenever the user mentions AI-to-AI collaboration, Claude-Codex bridge, peer review between AI models, "let Claude check what Codex did", "have Codex verify Claude's work", multi-agent code review, AI handoff, two AIs reviewing each other, or wants two different AI models to verify each other's output before completing a task. Also use whenever you (the running AI) want a second opinion from another model and need a structured way to request that review, even if the user did not explicitly ask for it.
+description: A collaboration protocol for Claude, Codex, and other CLI-capable AI models to review each other's code via CLI handoffs. Use this skill whenever the user mentions AI-to-AI collaboration, Claude-Codex bridge, peer review between AI models, "let Claude check what Codex did", "have Codex verify Claude's work", multi-agent code review, AI handoff, two AIs reviewing each other, or wants two different AI models to verify each other's output before completing a task. You can suggest it when a second opinion would help. Before dispatch, confirm the destination and the scope the user has authorized.
 ---
 
 # AI Collab Bridge
@@ -21,13 +21,13 @@ QUESTIONS="Check rate-limit handling and token expiry" \
 ./scripts/stage-packet.sh main > "$PACKET" && printf '%s\n' "$PACKET"
 ```
 
-Read the entire staged file locally to check it for sensitive content before sending. If the next command runs in a fresh shell, set `PACKET` to the exact path printed above. The nonempty-file check does not verify the preview:
+Read the entire staged file locally before sending. Use a provider the user has authorized for this code. If the next command runs in a fresh shell, set `PACKET` to the exact path printed above. The nonempty-file check does not verify the preview:
 
 ```bash
 test -s "$PACKET" && ./scripts/request-review.sh auto "$PACKET"
 ```
 
-To pick a reviewer explicitly, replace `auto` with `codex` or `claude`.
+To pick a reviewer explicitly, replace `auto` with `codex`, `claude`, `gemini`, or `hermes`.
 
 Untracked files are excluded by default. Stage specific new files with `git add` or opt in with `--include-untracked`, and preview the packet before sending it to the target provider.
 
@@ -55,7 +55,7 @@ If you can't tell, the host system may have set the `AI_COLLAB_ROLE` environment
 
 ## The protocol in one paragraph
 
-Implementer finishes work. Implementer stages a packet — a markdown file with summary, focus questions, file list, and diff. Implementer invokes the reviewer's CLI (`claude -p`, `codex exec`, etc.) with the packet wrapped in the review-request template. Reviewer reads the packet and responds using the response template. Implementer reads the response — if verdict is `BLOCK`, they fix and re-request; if `CONCERNS`, they triage; if `APPROVE`, they ship.
+Implementer finishes work. Implementer stages a packet — a markdown file with summary, focus questions, file list, and diff. Implementer invokes the reviewer's CLI (`claude -p`, `codex exec`, etc.) with the packet wrapped in the review-request template. Reviewer reads the packet and responds using the response template. Implementer reads the response — if verdict is `BLOCK`, they fix and re-request; if `CONCERNS`, they triage; if `APPROVE`, they still verify relevant checks and obtain any required merge approval.
 
 Each round is independent. The reviewer doesn't carry context across rounds unless the packet includes it.
 
@@ -93,11 +93,11 @@ For the long form, see `references/philosophy.md`.
 ## Limits and caveats
 
 - The protocol does not enforce honesty. It depends on each side being truthful about what they checked. In good-faith use it works; abuse degrades it to noise.
-- CLI invocations are best-effort. Different versions of `claude`, `codex`, and other CLIs may need flag adjustments — override the commands with `AI_COLLAB_CLAUDE_CMD`, `AI_COLLAB_CODEX_CMD`, `AI_COLLAB_GEMINI_CMD`, `AI_COLLAB_HERMES_CMD`. Overrides receive the prompt on **stdin**, and the defaults deliberately run the reviewer with no tool access — keep that isolation in custom overrides unless the review needs those tools.
+- CLI invocations are best-effort. Different versions of `claude`, `codex`, and other CLIs may need flag adjustments — override the commands with `AI_COLLAB_CLAUDE_CMD`, `AI_COLLAB_CODEX_CMD`, `AI_COLLAB_GEMINI_CMD`, `AI_COLLAB_HERMES_CMD`. Claude, Codex, and Gemini overrides read from **stdin**. Hermes receives the prompt as a command argument, including in the remote SSH path. Provider tool restrictions differ; see the [CLI reference](references/cli-usage.md).
 - **The packet — your full diff — is sent to the target AI's API**, possibly another vendor's. `stage-packet.sh` blocks obvious credentials, but the scan is a heuristic. Do not stage diffs containing secrets.
 - **Only one CLI installed?** Dispatching to your own model still works — the reviewer gets a fresh context with none of your session's assumptions. It is weaker than a cross-model review (shared training blind spots), which is why `request-review.sh` warns about self-review. Say so when relaying the review to the user.
 - Issues and PRs welcome.
 
 ## When things go sideways
 
-Run `scripts/doctor.sh` first. It checks skill files, required tooling, and each AI CLI's `--version` — including the `@openai/codex` vendor-binary ENOENT pattern that `request-review.sh` also detects on dispatch. Most setup problems surface there in one pass. See the README's Troubleshooting section for the full table.
+Run `scripts/doctor.sh` first. It checks skill files, required tooling, and each AI CLI's `--version` — including the `@openai/codex` vendor-binary ENOENT pattern that `request-review.sh` also detects on dispatch. Most setup problems surface there in one pass. See [Troubleshooting](references/cli-usage.md#troubleshooting) for the full table.

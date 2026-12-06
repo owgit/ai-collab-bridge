@@ -52,11 +52,11 @@ You finished a task and want Codex (or another AI) to review it.
    QUESTIONS="Anything you want the reviewer to focus on (or leave empty)" \
    <skill-root>/scripts/stage-packet.sh <base-ref> > "$PACKET" && printf '%s\n' "$PACKET"
    ```
-2. **Read the entire staged file locally before dispatch.** Check it for sensitive content. In a fresh shell, set `PACKET` to the exact path printed above. The file-size check does not verify the preview:
+2. **Read the entire staged file locally before dispatch.** Check it for sensitive content and use only a destination authorized for this packet. In a fresh shell, set `PACKET` to the exact path printed above. The file-size check does not verify the preview:
    ```bash
    test -s "$PACKET" && <skill-root>/scripts/request-review.sh auto "$PACKET"
    ```
-   (`auto` picks a healthy CLI that isn't you; name `codex`/`gemini` to choose explicitly.)
+   (`auto` tries a different healthy reviewer and may fall back to the same model; name `codex`/`gemini` to choose explicitly.)
 3. **Read the response carefully.** Even when the reviewer is wrong, understand *why* they thought what they thought — the misunderstanding often points at a real ambiguity in the code or in the packet's framing.
 4. **Address material findings.** Push back, respectfully, on findings you disagree with — explain your reasoning rather than dismissing them.
 5. **Re-request review** after material changes. Pass the previous response via `PREV_RESPONSE=<file>` when staging, so the reviewer sees what round 1 said.

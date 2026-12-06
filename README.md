@@ -101,15 +101,15 @@ Start with one small public PR. Count findings you can verify, not comments. Ski
 
 ## Install the skill
 
-From the bridge checkout:
+For automatic discovery in Claude Code or Codex, use the canonical skill path. If you only want the terminal workflow above, you do not need to install the skill.
 
 ```bash
-bash "$HOME/ai-collab-bridge/install.sh"
+mkdir -p "$HOME/.claude/skills" &&
+  git clone https://github.com/owgit/ai-collab-bridge "$HOME/.claude/skills/ai-collab-bridge" &&
+  bash "$HOME/.claude/skills/ai-collab-bridge/install.sh"
 ```
 
-The installer connects the checkout to Claude Code's skill discovery and, if Codex is installed, adds a pointer to its user instructions and installs the [named Codex agent](codex/ai-collab-bridge.toml). Open a **new** Claude Code or Codex session after installation. Gemini has CLI dispatch without a global config change. Hermes can run locally or on a machine you can reach over SSH.
-
-The installer changes local files. If you only want the shell commands, skip it. See [setup details, reviewer overrides, and troubleshooting](references/cli-usage.md).
+If you already have the bridge at that path, skip the clone and run the installer from the existing checkout. It updates local agent configuration. Open a **new** Claude Code or Codex session afterward. Gemini and Hermes can be called from the terminal without installing the skill for them. See the [CLI reference](references/cli-usage.md) for what the installer changes and how to troubleshoot.
 
 ## More to explore
 
