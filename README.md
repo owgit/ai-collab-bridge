@@ -9,7 +9,28 @@
 
 AI Collab Bridge is a free, open-source CLI workflow for getting a second opinion from Claude Code, Codex, Gemini, or Hermes. It turns a Git diff and your question into a review packet, then returns a verdict, findings with file and line references, and a list of what the reviewer didn't check. Either model can write or review. No shared chat history required.
 
-[Try it on a diff](#try-it-on-a-diff) · [See a real review](#what-a-review-looks-like) · [Install the skill](#install-the-skill) · [CLI reference](references/cli-usage.md)
+[Start with a prompt](#start-with-a-prompt) · [Use the terminal](#try-it-on-a-diff) · [See a real review](#what-a-review-looks-like) · [Install the skill](#install-the-skill)
+
+## Start with a prompt
+
+**Copy this into Claude Code, Codex, or your terminal-enabled coding assistant.** Try a tiny example first; you don’t need to give it access to a real project.
+
+```text
+Help me try AI Collab Bridge for the first time:
+https://github.com/owgit/ai-collab-bridge
+
+Read the README. Check which reviewer CLI I already have and propose
+one other than yourself. Set up a tiny synthetic Git diff in a separate
+temporary folder and prepare a review packet. Show me the packet and
+which provider would receive it. Wait for my go-ahead before sending.
+
+After the review, explain one finding and how I can verify it.
+Use no private code, don't change my existing projects or global
+settings, and don't install anything without asking.
+If you can't run commands here, give me the steps instead.
+```
+
+Prefer to run the commands yourself? Start below. For advanced options, see the [CLI reference](references/cli-usage.md).
 
 ## Try it on a diff
 
