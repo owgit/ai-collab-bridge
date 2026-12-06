@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="344" viewBox="0 0 1200 344" role="img" aria-labelledby="title description">
+  <title id="title">AI Collab Bridge</title>
+  <desc id="description">Two code windows exchange a review packet and a verdict across a bridge.</desc>
+  <defs>
+    <linearGradient id="background" x2="1" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#181d34"/>
+      <stop offset="1" stop-color="#111326"/>
+    </linearGradient>
+    <linearGradient id="lane" x2="1" y2="0">
+      <stop stop-color="#76eed0"/>
+      <stop offset="1" stop-color="#b6a8ff"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#424865" stroke-opacity=".28"/>
+    </pattern>
+    <clipPath id="frame">
+      <rect x="1" y="1" width="1198" height="342" rx="26"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <path d="M0 0h1200v344H0z" fill="url(#background)"/>
+    <path d="M0 0h1200v344H0z" fill="url(#grid)"/>
+    <path d="M58 67h5m8 0h5m8 0h5M1110 276h5m8 0h5m8 0h5" stroke="#66708f" stroke-width="4" stroke-linecap="round"/>
+    <rect x="103" y="151" width="229" height="112" rx="13" fill="#14182b" stroke="#496b73" stroke-width="2"/>
+    <rect x="868" y="151" width="229" height="112" rx="13" fill="#14182b" stroke="#605985" stroke-width="2"/>
+    <path d="M103 182h229m536 0h229" stroke="#393f5b"/>
+    <g fill="#76eed0"><circle cx="123" cy="167" r="3"/><circle cx="135" cy="167" r="3" opacity=".55"/></g>
+    <g fill="#b6a8ff"><circle cx="888" cy="167" r="3"/><circle cx="900" cy="167" r="3" opacity=".55"/></g>
+    <path d="m127 208 8 7-8 7m20 0h24m722-13 8 7-8 7m20 0h24" stroke="url(#lane)" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M191 215h103m670 0h96M125 242h159m605 0h147" stroke="#464d6a" stroke-width="3" stroke-linecap="round"/>
+    <path d="M361 190h478m-478 36h478" fill="none" stroke="url(#lane)" stroke-width="2" stroke-dasharray="6 8" opacity=".7"/>
+    <path d="m814 184 9 6-9 6m-428 24-9 6 9 6" fill="none" stroke="url(#lane)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="501" y="175" width="198" height="29" rx="14.5" fill="#202c3e" stroke="#4d7b78"/>
+    <rect x="519" y="213" width="162" height="29" rx="14.5" fill="#2a2745" stroke="#635884"/>
+    <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" text-anchor="middle" letter-spacing="2">
+      <text x="600" y="194" font-size="12" font-weight="700" fill="#aff7e4">REVIEW PACKET</text>
+      <text x="600" y="232" font-size="12" font-weight="700" fill="#d9ceff">VERDICT</text>
+      <text x="218" y="289" font-size="12" fill="#c1d9e3">IMPLEMENTER</text>
+      <text x="983" y="289" font-size="12" fill="#d9ceff">REVIEWER</text>
+    </g>
+    <g font-family="system-ui, -apple-system, sans-serif" text-anchor="middle">
+      <text x="600" y="77" font-size="51" font-weight="750" letter-spacing="-1.8" fill="#f3f5ff">AI Collab Bridge</text>
+      <text x="600" y="114" font-size="19" fill="#c1c8e3">Give your code a second reviewer.</text>
+    </g>
+  </g>
+  <rect x="1" y="1" width="1198" height="342" rx="26" fill="none" stroke="#45496b" stroke-width="2"/>
+</svg>
